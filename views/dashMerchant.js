@@ -471,9 +471,9 @@ async function previewBulkOrders() {
 async function createBulkBatch() {
   const speed = (window._merchantData?.trustLevel === '4_trusted') ? 'fast' : 'standard';
 
-  const res = await Merchant.createBulk({ orders: _bulkState.preview.orders.map((p, i) => ({ ..._bulkState.orders[i], confirmedFee: p.confirmedFee, pickupZone: p.pickupZone, deliveryZone: p.deliveryZone })), processingSpeed: speed })),
+  const res = await Merchant.createBulk({ orders: _bulkState.preview.orders.map((p, i) => ({ ..._bulkState.orders[i], confirmedFee: p.confirmedFee, pickupZone: p.pickupZone, deliveryZone: p.deliveryZone })), processingSpeed: speed });
     processingSpeed: speed
-  });
+  };
 
   if (res.batchId) {
     _bulkState.batchId = res.batchId;
@@ -483,7 +483,7 @@ async function createBulkBatch() {
   } else {
     showToast(res.message || 'Could not create batch', 'error');
   }
-}
+
 
 
 // [BACKEND: POST /api/merchant/orders/bulk/:batchId/pay]

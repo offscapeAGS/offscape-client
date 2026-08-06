@@ -1,4 +1,4 @@
-
+import { supabase } from '../lib/supabase.js';
 const container = document.getElementById('container');
 
 const innerContainer = document.getElementById('innerContainer');
@@ -40,9 +40,11 @@ citySelect.addEventListener('change', (e)=> {
     });  
 });
 
-
-
-
-     
-
-      
+window.testSignup = async function() {
+  const { data, error } = await supabase.auth.signUp({
+    email: `test${Date.now()}@example.com`,
+    password: 'testpassword123'
+  });
+  console.log('data:', data);
+  console.log('error:', error);
+};

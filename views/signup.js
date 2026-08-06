@@ -14,6 +14,7 @@
 import { AuthAPI, Zones } from '../js/api.js';
 import { Auth }           from '../js/auth.js';
 
+import { supabase } from '../lib/supabase.js';
 // Step definitions per role — order matters, drives progress indicator
 const ROLE_STEPS = {
   customer: [
@@ -708,103 +709,140 @@ export const SignUpView = {
       // ─────────────────────────────────────────────────────────────────────────────
 
       async function submitSignup() {
-        setLoading(true);
-        const btnTxt = document.getElementById('suBtnText');
-        if (btnTxt) btnTxt.textContent = 'Creating account…';
-
-        try {
-          const base = {
-            firstName: val('suFirst'),
-            lastName:  val('suLast'),
-            email:     val('suEmail'),
-            phone:     val('suPhone'),
-            city:      val('suCity'),
-            password:  document.getElementById('suPassword')?.value,
-          };
-
-          let result;
-
-          // ── Note: use lowercase 'pickman' when talking to the backend.
-          //    ROLE_STEPS uses 'Pickman' (capital P) as a display key internally —
-          //    normalise to lowercase before any API call or string comparison.
-          const role = selectedRole.toLowerCase();
-
-          if (role === 'customer') {
-            result = await AuthAPI.signupCustomer(base);
-
-          } else if (role === 'merchant') {
-            result = await AuthAPI.signupMerchant({
-              ...base,
-              businessName:    val('suBusinessName'),
-              businessType:    val('suBusinessType'),
-              businessAddress: val('suBusinessAddress'),
-              cacNumber:       val('suCac') || undefined,
-            });
-
-          }  else if (role === 'pickman') {
-            const vehicleType = val('suVehicleType');
-            const fields      = VEHICLE_FIELDS[vehicleType] || [];
-            const hasField    = (id) => fields.some(f => f.id === id);
-
-            result = await AuthAPI.signupPickman({
-              ...base,
-              operatingZoneId:       document.getElementById('suOperatingZone')?.value,
-              vehicleType,
-              // Only include these if the vehicle type actually has them
-              ...(hasField('suVehicleModel') && { vehicleModel: val('suVehicleModel') }),
-              ...(hasField('suPlate')        && { plateNumber:  val('suPlate') }),
-              nin:                   val('suNin'),   // NIN is always present
-              guarantorFullName:     val('suGuarantorName'),
-              guarantorPhone:        val('suGuarantorPhone'),
-              guarantorRelationship: val('suGuarantorRel'),
-              guarantorAddress:      val('suGuarantorAddress'),
-            });
-            
-            // ── Store vehicleType in session so KycPendingView hero banner
-            //    can show the correct label instantly, before the API responds.
-            sessionStorage.setItem('pendingVehicleType', vehicleType);
-
-            // ── If the backend returns a JWT immediately (before email verify),
-            //    store it so the KYC view can make authenticated requests.
-            const token = result?.accessToken || result?.token;
-            if (token) {
-              Auth.setSession(token, result.user);
-              // Auth.setSession already syncs to OS.currentUser, no need for AuthState
-            }
-          }
-
-          // ── Store email for the resend verification flow (all roles)
-          sessionStorage.setItem('pendingVerifyEmail', base.email);
-
-          // ── ROUTING DECISION
-          // pickman → KYC upload screen (they can verify email after KYC is approved)
-          // everyone else → email verification pending screen
-          if (role === 'pickman' && result?.status === 'pending_kyc') {
-            showToast('Account created! Upload your documents to get started.', 'success', 5000);
-            Router.go('/kyc-pending');
-          } else {
-            showToast(
-              result?.emailSent !== false
-                ? 'Account created! Check your email to verify.'
-                : 'Account created! Use the resend option to get your verification email.',
-              'success',
-              5000
-            );
-            // After successful signup response
-            const token = result?.accessToken || result?.token;
-            if (token) {
-              Auth.setSession(token, result.user);
-            }
-            Router.go('/verify-pending');
-          }
-
-        } catch (err) {
-          showError(err.message || 'Could not create account. Please try again.');
-          setLoading(false);
+          setLoading(true);
           const btnTxt = document.getElementById('suBtnText');
-          if (btnTxt) btnTxt.textContent = 'Create Account →';
+          if (btnTxt) btnTxt.textContent = 'Creating account…';
+
+          try {
+            const base = {
+              firstName: val('suFirst'),
+              lastName:  val('suLast'),
+              email:     val('suEmail'),
+              phone:     val('suPhone'),
+              city:      val('suCity'),
+              password:  document.getElementById('suPassword')?.value,
+            };
+
+            const role = selectedRole.toLowerCase();
+            let data, error, vehicleType;
+
+            if (role === 'customer') {
+              ({ data, error } = await supabase.auth.signUp({
+                email: base.email,
+                password: base.password,
+                options: {
+                  data: {
+                    role: 'customer',
+                    first_name: base.firstName,
+                    last_name: base.lastName,
+                    phone: base.phone,
+                    city: base.city
+                  }
+                }
+              }));
+
+            } else if (role === 'merchant') {
+              ({ data, error } = await supabase.auth.signUp({
+                email: base.email,
+                password: base.password,
+                options: {
+                  data: {
+                    role: 'merchant',
+                    first_name: base.firstName,
+                    last_name: base.lastName,
+                    phone: base.phone,
+                    city: base.city
+                  }
+                }
+              }));
+
+              if (!error && data?.user) {
+                const { error: detailsError } = await supabase.from('merchant_details').insert({
+                  profile_id: data.user.id,
+                  business_name: val('suBusinessName'),
+                  business_type: val('suBusinessType'),
+                  business_address: val('suBusinessAddress'),
+                  cac_number: val('suCac') || null
+                });
+                if (detailsError) {
+                  showError('Account created, but business details failed to save: ' + detailsError.message);
+                  setLoading(false);
+                  return;
+                }
+              }
+
+            } else if (role === 'pickman') {
+              vehicleType = val('suVehicleType');
+              const fields   = VEHICLE_FIELDS[vehicleType] || [];
+              const hasField = (id) => fields.some(f => f.id === id);
+
+              ({ data, error } = await supabase.auth.signUp({
+                email: base.email,
+                password: base.password,
+                options: {
+                  data: {
+                    role: 'pickman',
+                    first_name: base.firstName,
+                    last_name: base.lastName,
+                    phone: base.phone,
+                    city: base.city
+                  }
+                }
+              }));
+
+              if (!error && data?.user) {
+                const { error: detailsError } = await supabase.from('pickman_details').insert({
+                  profile_id: data.user.id,
+                  operating_zone_id: document.getElementById('suOperatingZone')?.value,
+                  vehicle_type: vehicleType,
+                  ...(hasField('suVehicleModel') && { vehicle_model: val('suVehicleModel') }),
+                  ...(hasField('suPlate')        && { plate_number:  val('suPlate') }),
+                  nin: val('suNin'),
+                  guarantor_full_name: val('suGuarantorName'),
+                  guarantor_phone: val('suGuarantorPhone'),
+                  guarantor_relationship: val('suGuarantorRel'),
+                  guarantor_address: val('suGuarantorAddress')
+                });
+                if (detailsError) {
+                  showError('Account created, but KYC details failed to save: ' + detailsError.message);
+                  setLoading(false);
+                  return;
+                }
+              }
+
+              sessionStorage.setItem('pendingVehicleType', vehicleType);
+            }
+
+            if (error) {
+              showError(error.message);
+              setLoading(false);
+              if (btnTxt) btnTxt.textContent = 'Create Account →';
+              return;
+            }
+
+            sessionStorage.setItem('pendingVerifyEmail', base.email);
+
+            if (role === 'pickman') {
+              showToast('Account created! Upload your documents to get started.', 'success', 5000);
+              Router.go('/kyc-pending');
+            } else if (data?.session) {
+              Auth.setSession(data.session.access_token, data.user);
+              showToast('Account created!', 'success', 5000);
+              Router.go('/dashboard');
+            } else {
+              showToast('Account created! Check your email to verify.', 'success', 5000);
+              Router.go('/verify-pending');
+            }
+
+          } catch (err) {
+            showError(err.message || 'Could not create account. Please try again.');
+            setLoading(false);
+            const btnTxt = document.getElementById('suBtnText');
+            if (btnTxt) btnTxt.textContent = 'Create Account →';
+          }
         }
-      }
+          
+   
 
 
       // ==================== ROUTER — Add the /kyc-pending route ====================
