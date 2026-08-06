@@ -11,7 +11,6 @@
 //  - Sends zone._id (ObjectId) as operatingZoneId — NOT slug
 //  - Uses GET /api/zones?city=ibadan via Zones.getAll()
 
-import { AuthAPI, Zones } from '../js/api.js';
 import { Auth }           from '../js/auth.js';
 
 import { supabase } from '../lib/supabase.js';
@@ -431,7 +430,9 @@ export const SignUpView = {
       try {
         // Zones.getAll(city) → GET /api/zones?city=ibadan
         // Returns { zones: [{ _id, name, slug }] }
-        const { zones } = await Zones.getAll(city);
+        const { data: zones, error } = await supabase.from('zones').select('id, name').eq('city', city).eq('is_active', true);
+
+        if (error) throw error;
         prefetchedZones = zones || [];
 
         if (!select) return;
@@ -439,7 +440,7 @@ export const SignUpView = {
 
         prefetchedZones.forEach(z => {
           const opt = document.createElement('option');
-          opt.value       = z._id;   // ← ObjectId — what backend expects as operatingZoneId
+          opt.value       = z.id;   // ← ObjectId — what supabase expects as operatingZoneId
           opt.textContent = z.name;  // ← Human readable label
           select.appendChild(opt);
         });
