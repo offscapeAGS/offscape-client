@@ -4,8 +4,8 @@
 // 2. Role-specific login calls: AuthAPI.loginCustomer, loginMerchant, loginPickman
 // 3. Admin/support roles hidden from public role selector (separate login)
 
-import { AuthAPI } from '../js/api.js';
 import { Auth }    from '../js/auth.js';
+import { supabase } from '../lib/supabase.js';
 
 export const SignInView = {
   render(container) {
@@ -103,14 +103,13 @@ export const SignInView = {
         </div>
       </div>`;
 
-    // ── Role picker ──
+     // ── Role picker — kept for UI consistency, no longer changes login behavior ──
     window.siSelectRole = function(el, role) {
       selectedRole = role;
       document.querySelectorAll('#roleSelector .role-card').forEach(c => c.classList.remove('active'));
       el.classList.add('active');
     };
 
-    // ── Inline field validation (debounced) ──
     let emailTimer, passTimer;
 
     window.siValidateEmail = function(input) {
@@ -153,7 +152,6 @@ export const SignInView = {
       errEl.style.display = 'none';
     }
 
-    // ── Password visibility toggle ──
     window.togglePw = function(id, btn) {
       const inp = document.getElementById(id);
       if (!inp) return;
@@ -163,7 +161,7 @@ export const SignInView = {
                           : '<i class="fa-regular fa-eye-slash"></i>';
     };
 
-    // ── Main submit — uses role-specific login endpoint ──
+    // ── Main submit — Supabase auth, role determined from profiles after login ──
     window.handleSignIn = async function(e) {
       e.preventDefault();
       const email  = document.getElementById('siEmail')?.value.trim();
@@ -176,7 +174,6 @@ export const SignInView = {
       errEl.textContent = '';
       errEl.classList.remove('show');
 
-      // Client-side validation before hitting the server
       if (!email || !pass) {
         errEl.textContent = 'Please enter both your email and password.';
         errEl.classList.add('show');
@@ -197,66 +194,37 @@ export const SignInView = {
       spin.style.display = 'block';
       btnTxt.textContent = 'Signing in...';
 
-     try {
-          const loginFn = {
-            customer: AuthAPI.loginCustomer,
-            merchant: AuthAPI.loginMerchant,
-            pickman: AuthAPI.loginPickman,
-          }[selectedRole];
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password: pass });
 
-          const response = await loginFn(email, pass);
-          const jwt = response.accessToken || response.token;
-          
-          Auth.setSession(jwt, response.user);
-          showToast(`Welcome back, ${response.user.firstName || response.user.name}! 🎉`, 'success');
+      if (error) {
+        errEl.textContent = error.message || 'Incorrect email or password. Please try again.';
+        errEl.classList.add('show');
+        btn.disabled = false;
+        spin.style.display = 'none';
+        btnTxt.textContent = 'Sign In →';
+        return;
+      }
 
-          // only pickman
-          if (response.user.role === 'pickman' && response.user.kycStatus === 'pending_kyc') {
-            setTimeout(() => Router.go('/kyc-pending'), 400);
-          } else {
-            setTimeout(() => OS.enterDashboard(response.user.role), 400);  // ← Keep this
-          }
-          
-
-        } catch (err) {
-          if (err.emailUnverified) {
-            sessionStorage.setItem('pendingVerifyEmail', err.email || email);
-            showToast('Please verify your email to continue.', 'warning');
-            setTimeout(() => Router.go('/verify-pending'), 800);
-            btn.disabled = false;
-            spin.style.display = 'none';
-            btnTxt.textContent = 'Sign In →';
-            return;
-          }
-
-          errEl.textContent = err.message || 'Incorrect email or password. Please try again.';
-          errEl.classList.add('show');
-          btn.disabled = false;
-          spin.style.display = 'none';
-          btnTxt.textContent = 'Sign In →';
-        }
+      Auth.setSession(data.session.access_token, data.user);
+      showToast('Welcome back! 🎉', 'success');
+      setTimeout(() => Auth.routeToDashboardByRole(data.user.id), 400);
     };
 
-    
-
-    // ── Resend Verification ──
+    // ── Resend Verification — kept as-is conceptually, but this now needs
+    //    a Supabase equivalent instead of AuthAPI.resendVerification.
+    //    Supabase's method is: supabase.auth.resend({ type: 'signup', email })
     window.resendVerificationEmail = async function() {
       const email = sessionStorage.getItem('pendingVerifyEmail');
       if (!email) {
         showToast('Could not find your email. Please sign in again.', 'error');
         return;
       }
-      try {
-        await AuthAPI.resendVerification(email);
+      const { error } = await supabase.auth.resend({ type: 'signup', email });
+      if (error) {
+        showToast(error.message || 'Could not resend. Try again.', 'error');
+      } else {
         showToast('Verification email sent! Check your inbox.', 'success');
-      } catch (err) {
-        if (err.message?.includes('Please wait')) {
-          showToast('Check your inbox — we already sent a verification email recently.', 'info');
-        } else {
-          showToast(err.message || 'Could not resend. Try again.', 'error');
-        }
       }
     };
-  
   }
 };

@@ -11,9 +11,9 @@
 //  - Sends zone._id (ObjectId) as operatingZoneId — NOT slug
 //  - Uses GET /api/zones?city=ibadan via Zones.getAll()
 
-import { Auth }           from '../js/auth.js';
-
 import { supabase } from '../lib/supabase.js';
+import { Auth } from '../js/auth.js';
+
 // Step definitions per role — order matters, drives progress indicator
 const ROLE_STEPS = {
   customer: [
@@ -62,6 +62,7 @@ export const SignUpView = {
     let selectedRole  = 'customer';
     let currentStep   = 0;          // index into ROLE_STEPS[selectedRole]
     let prefetchedZones = [];        // cached so step 2 (Pickman zone) is instant
+    console.log('SignUpView.render() called');
 
     // ─────────────────────────────────────────────────────────────────────────
     // HTML
@@ -829,7 +830,7 @@ export const SignUpView = {
             } else if (data?.session) {
               Auth.setSession(data.session.access_token, data.user);
               showToast('Account created!', 'success', 5000);
-              Router.go('/dashboard');
+              await Auth.routeToDashboardByRole(data.user.id);
             } else {
               showToast('Account created! Check your email to verify.', 'success', 5000);
               Router.go('/verify-pending');

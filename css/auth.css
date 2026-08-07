@@ -510,7 +510,7 @@ body.auth-page .footer { display: none !important; }
 @media (max-width: 480px) {
   .auth-right { padding: 32px 20px; }
   .form-row-2 { grid-template-columns: 1fr; }
-  .role-selector { grid-template-columns: 1fr 1fr 1fr; }
+  .role-selector { grid-template-columns: 1fr; }
   .role-card { padding: 10px 6px; }
   .role-card-icon { font-size: 20px; }
 }

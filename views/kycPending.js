@@ -21,6 +21,9 @@
 //  - Router.go(path)
 
 import { Pickmen } from '../js/api.js';
+import { supabase } from '../lib/supabase.js';
+import { Auth } from '../js/auth.js';
+
 
 // ── Icon helper (Tabler webfont)
 const icon = (name, extra = '') =>
@@ -177,7 +180,19 @@ function buildSkeleton() {
 export const KycPendingView = {
 
   async render(container) {
-    const user = OS.currentUser || {};
+    let user = OS.currentUser || {};
+
+    if (user.id) {
+      const { data: details } = await supabase
+        .from('pickman_details')
+        .select('vehicle_type')
+        .eq('profile_id', user.id)
+        .single();
+
+      if (details) {
+        user = { ...user, vehicleType: details.vehicle_type };
+      }
+    }
 
     // ── Step 1: Render shell immediately (topbar + hero + skeleton)
     container.innerHTML = `
@@ -186,9 +201,13 @@ export const KycPendingView = {
           0%,100% { opacity:1 } 50% { opacity:.5 }
         }
       </style>
-
+      <div>
+        <div style="font-size:22px;font-weight:800" id="vehicleLabel">
+          ${VEHICLE_LABELS[user.vehicleType] || 'Vehicle'}
+        </div>
+        <div style="font-size:11px;color:rgba(255,255,255,.5)">Your vehicle type</div>
+      </div>
       <div class="dash-wrapper" style="background:#f8fafc;min-height:100vh">
-
         <!-- Top bar -->
         <div class="dash-topbar">
           <div class="dtb-logo">Off<span>Scape</span></div>
@@ -382,12 +401,12 @@ export const KycPendingView = {
 
   // ── Fetch doc requirements and render cards
   async _loadRequirements() {
-    const token = localStorage.getItem('os_token');
-    if (!token) {
-      console.error('[KYC] No token found - user not authenticated');
-      // Redirect to login or show error
-      return;
-    }
+  const { data: sessionData } = await supabase.auth.getSession();
+  if (!sessionData.session) {
+    console.error('[KYC] No session found - user not authenticated');
+    Router.go('/signin');
+    return;
+  }
     const requiredContainer = document.getElementById('kycRequiredCards');
     const optionalContainer = document.getElementById('kycOptionalCards');
     const optionalSection   = document.getElementById('kycOptionalSection');
@@ -546,15 +565,10 @@ function _wireUploads(requiredDocs, optionalDocs, getCount, setCount) {
 // Submit all for admin review
 window.kycSubmitAll = async function() {
   try {
-    await Pickmen.submitKyc();  // POST /api/kyc/submit
+    await Pickmen.submitKyc();
     document.getElementById('kycSubmitSection').style.display = 'none';
     document.getElementById('kycReviewPending').style.display = 'block';
-    showToast(
-      'Documents submitted for review! We will SMS you when approved.',
-      'success',
-      6000
-    );
-    AuthState.updateUser({ kycSubmitted: true });
+    showToast('Documents submitted for review! We will SMS you when approved.', 'success', 6000);
   } catch (err) {
     showToast(`Submission failed: ${err.message}`, 'error');
   }
@@ -563,17 +577,12 @@ window.kycSubmitAll = async function() {
 // Check live KYC status
 window.kycCheckStatus = async function() {
   try {
-    const { status } = await Pickmen.getKycStatus(); // GET /api/kyc/status
+    const { status } = await Pickmen.getKycStatus();
     if (status === 'approved') {
-      AuthState.updateUser({ status: 'active' });
       showToast('Your account is approved! Redirecting to dashboard…', 'success', 4000);
-      setTimeout(() => OS.enterDashboard('pickman'), 2000);
+      setTimeout(() => Auth.routeToDashboardByRole(OS.currentUser.id), 2000);  
     } else if (status === 'rejected') {
-      showToast(
-        'Your KYC was rejected. Check the reason in your SMS and resubmit.',
-        'error',
-        6000
-      );
+      showToast('Your KYC was rejected. Check the reason in your SMS and resubmit.', 'error', 6000);
     } else {
       showToast('Still under review. Our team will contact you soon.', 'info');
     }

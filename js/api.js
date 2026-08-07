@@ -8,6 +8,8 @@
 // 6. Wallet.getBalance alias + settleCodDebit + getCodDebit
 // 7. Zones.getAll alias
 
+import { supabase } from '../lib/supabase.js';
+
 const BASE_URL = window.OS?.BASE_URL || 'http://localhost:4000';
 
 async function api(method, path, body) {
@@ -83,35 +85,154 @@ export const Wallet = {
   settleCodDebit:()             => api('POST', '/wallet/settle-cod'),
 };
 
-// ── PICKMANS — FIX 5 ──
+// ── PICKMEN  ──
+// ── Static KYC requirements per vehicle type ──
+// No backend needed — this mirrors your VEHICLE_FIELDS pattern from signup.
+// Add/adjust doc keys here if requirements ever change; it's config, not code.
+const KYC_REQUIREMENTS = {
+  motorcycle: [
+    { key: 'nin_slip',        label: 'NIN Slip',            hint: 'Clear photo of your National ID slip',        icon: 'id',       accept: 'image/*,.pdf', maxSizeMB: 5, required: true },
+    { key: 'drivers_license', label: "Driver's Licence",    hint: 'Valid motorcycle-class licence',               icon: 'license',  accept: 'image/*,.pdf', maxSizeMB: 5, required: true },
+    { key: 'vehicle_insurance', label: 'Vehicle Insurance',  hint: 'Current insurance certificate',                icon: 'shield',   accept: 'image/*,.pdf', maxSizeMB: 5, required: true },
+    { key: 'plate_photo',     label: 'Plate Number Photo',  hint: 'Clear photo of your plate number',             icon: 'camera',   accept: 'image/*',      maxSizeMB: 5, required: true },
+    { key: 'guarantor_form',  label: 'Guarantor Form',      hint: "Signed form from your guarantor",              icon: 'file',     accept: 'image/*,.pdf', maxSizeMB: 5, required: true },
+    { key: 'profile_photo',   label: 'Profile Photo',       hint: 'Clear photo of your face',                     icon: 'photo',    accept: 'image/*',      maxSizeMB: 5, required: false },
+  ],
+  bicycle: [
+    { key: 'nin_slip',       label: 'NIN Slip',       hint: 'Clear photo of your National ID slip', icon: 'id',   accept: 'image/*,.pdf', maxSizeMB: 5, required: true },
+    { key: 'guarantor_form', label: 'Guarantor Form', hint: "Signed form from your guarantor",       icon: 'file', accept: 'image/*,.pdf', maxSizeMB: 5, required: true },
+    { key: 'profile_photo',  label: 'Profile Photo',  hint: 'Clear photo of your face',              icon: 'photo',accept: 'image/*',      maxSizeMB: 5, required: false },
+  ],
+  car: [
+    { key: 'nin_slip',        label: 'NIN Slip',           hint: 'Clear photo of your National ID slip', icon: 'id',      accept: 'image/*,.pdf', maxSizeMB: 5, required: true },
+    { key: 'drivers_license', label: "Driver's Licence",   hint: 'Valid licence',                          icon: 'license', accept: 'image/*,.pdf', maxSizeMB: 5, required: true },
+    { key: 'vehicle_insurance', label: 'Vehicle Insurance', hint: 'Current insurance certificate',          icon: 'shield',  accept: 'image/*,.pdf', maxSizeMB: 5, required: true },
+    { key: 'plate_photo',     label: 'Plate Number Photo', hint: 'Clear photo of your plate number',      icon: 'camera',  accept: 'image/*',      maxSizeMB: 5, required: true },
+    { key: 'guarantor_form',  label: 'Guarantor Form',     hint: "Signed form from your guarantor",       icon: 'file',    accept: 'image/*,.pdf', maxSizeMB: 5, required: true },
+    { key: 'profile_photo',   label: 'Profile Photo',      hint: 'Clear photo of your face',              icon: 'photo',   accept: 'image/*',      maxSizeMB: 5, required: false },
+  ],
+  van: [
+    { key: 'nin_slip',        label: 'NIN Slip',           hint: 'Clear photo of your National ID slip', icon: 'id',      accept: 'image/*,.pdf', maxSizeMB: 5, required: true },
+    { key: 'drivers_license', label: "Driver's Licence",   hint: 'Valid licence',                          icon: 'license', accept: 'image/*,.pdf', maxSizeMB: 5, required: true },
+    { key: 'vehicle_insurance', label: 'Vehicle Insurance', hint: 'Current insurance certificate',          icon: 'shield',  accept: 'image/*,.pdf', maxSizeMB: 5, required: true },
+    { key: 'plate_photo',     label: 'Plate Number Photo', hint: 'Clear photo of your plate number',      icon: 'camera',  accept: 'image/*',      maxSizeMB: 5, required: true },
+    { key: 'guarantor_form',  label: 'Guarantor Form',     hint: "Signed form from your guarantor",       icon: 'file',    accept: 'image/*,.pdf', maxSizeMB: 5, required: true },
+    { key: 'profile_photo',   label: 'Profile Photo',      hint: 'Clear photo of your face',              icon: 'photo',   accept: 'image/*',      maxSizeMB: 5, required: false },
+  ],
+};
+
 export const Pickmen = {
+
+  // Returns { docs: [...] } shaped exactly like KycPendingView already expects
   getKycRequirements: async () => {
-    const res = await api('GET', '/kyc/requirements');
-    return { docs: res.documents || res.docs, ...res };
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) throw new Error('Not authenticated');
+
+    const { data: details, error } = await supabase
+      .from('pickman_details')
+      .select('vehicle_type')
+      .eq('profile_id', user.id)
+      .single();
+
+    if (error || !details) throw new Error('Could not load your rider profile');
+
+    const docs = KYC_REQUIREMENTS[details.vehicle_type] || [];
+    return { docs };
   },
-  submitKyc:          () => api('POST', '/kyc/submit'),
-  getKycStatus:       () => api('GET', '/kyc/status'),
-  uploadKycDoc: (docKey, file) => {
-    const token = localStorage.getItem('os_token');
-    const fd = new FormData();
-    fd.append('document', file);
-    fd.append('docKey', docKey);
-    return fetch(`${BASE_URL}/api/kyc/upload`, {
-      method:  'POST',
-      headers: { Authorization: `Bearer ${token}` },
-      body:    fd,
-      credentials: 'include',
-    })
-      .then(r => r.json())
-      .then(d => {
-        if (!d.success) throw new Error(d.message || 'Upload failed');
-        return d;
-      });
+
+  // Uploads a file to Supabase Storage, records the path on pickman_details.doc_urls
+  uploadKycDoc: async (docKey, file) => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) throw new Error('Not authenticated');
+
+    const path = `${user.id}/${docKey}-${Date.now()}.${file.name.split('.').pop()}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from('kyc-docs')
+      .upload(path, file, { upsert: true });
+
+    if (uploadError) throw new Error(uploadError.message || 'Upload failed');
+
+    // Fetch current doc_urls, merge in the new one, write back
+    const { data: current } = await supabase
+      .from('pickman_details')
+      .select('doc_urls')
+      .eq('profile_id', user.id)
+      .single();
+
+    const updatedUrls = { ...(current?.doc_urls || {}), [docKey]: path };
+
+    const { error: updateError } = await supabase
+      .from('pickman_details')
+      .update({ doc_urls: updatedUrls })
+      .eq('profile_id', user.id);
+
+    if (updateError) throw new Error(updateError.message || 'Could not save upload record');
+
+    return { success: true, path };
   },
-  setStatus:       (status)    => api('PATCH', '/pickmen/status', { status }),
-  updateLocation:  (lat, lng, orderId) =>
-                                  api('PATCH', '/pickmen/location', { lat, lng, orderId }),
-  getEarnings:     (period)    => api('GET',   `/pickmen/earnings?period=${period || 'today'}`),
+
+  // Marks KYC as submitted — status stays 'pending' but timestamp records the submission
+  submitKyc: async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) throw new Error('Not authenticated');
+
+    const { error } = await supabase
+      .from('pickman_details')
+      .update({ kyc_submitted_at: new Date().toISOString() })
+      .eq('profile_id', user.id);
+
+    if (error) throw new Error(error.message || 'Submission failed');
+    return { success: true };
+  },
+
+  // Returns { status } matching what KycPendingView expects: 'pending' | 'approved' | 'rejected'
+  getKycStatus: async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) throw new Error('Not authenticated');
+
+    const { data, error } = await supabase
+      .from('pickman_details')
+      .select('kyc_status, kyc_rejection_reason')
+      .eq('profile_id', user.id)
+      .single();
+
+    if (error || !data) throw new Error('Could not check status');
+    return { status: data.kyc_status, reason: data.kyc_rejection_reason };
+  },
+
+  // Online/offline toggle
+  setStatus: async (status) => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) throw new Error('Not authenticated');
+
+    const { error } = await supabase
+      .from('profiles')
+      .update({ status })
+      .eq('id', user.id);
+
+    if (error) throw new Error(error.message);
+    return { success: true };
+  },
+
+  // Live location upsert — feeds the rider_locations table from Block 1
+  updateLocation: async (lat, lng, orderId) => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) throw new Error('Not authenticated');
+
+    const { error } = await supabase
+      .from('rider_locations')
+      .upsert({ rider_id: user.id, lat, lng, updated_at: new Date().toISOString() });
+
+    if (error) throw new Error(error.message);
+    return { success: true };
+  },
+
+  // Earnings — placeholder until wallet/orders financial logic exists
+  getEarnings: async (period = 'today') => {
+    // TODO: real aggregation once orders + wallet tables are built out
+    return { total: 0, period };
+  },
 };
 
 // ── ZONES ──

@@ -164,7 +164,7 @@ window.testPickmanSignup = async function() {
 
 window.testPickmanLogin = async function() {
   const { data, error } = await supabase.auth.signInWithPassword({
-    email: '`Pickman2${Date.now()}@gmail.com`',
+     email: 'merchant1786004507372@example.com',
     password: 'testpassword123'
   });
   console.log('login data:', data);
@@ -176,4 +176,24 @@ window.testPickmanLogin = async function() {
     console.log('profiles visible to this pickman:', profiles);
     console.log('select error:', selectError);
   }
+};
+
+
+
+window.testFreshPickman = async function() {
+  const { data, error } = await supabase.auth.signUp({
+    email: 'freshpickman1@gmail.com',
+    password: 'MyTestPass123',
+    options: {
+      data: {
+        role: 'pickman',
+        first_name: "Fresh",
+        last_name: "Test",
+        phone: "+2348022223333",
+        city: "Ibadan"
+      }
+    }
+  });
+  console.log('signup data:', data);
+  console.log('signup error:', error);
 };

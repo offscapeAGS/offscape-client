@@ -10,7 +10,7 @@ const ROUTE_R   = [
 ];
 let rMaps = {}, rRouteStep = 0, rRouteTimer = null;
 
-export const RiderDashView = {
+export const PickmanDashView = {
   render(container) {
     const u = OS.currentUser || { name:'Kehinde Adeyemi', initials:'KA', color:'#10b981', role:'rider' };
 
@@ -533,7 +533,7 @@ export const RiderDashView = {
       const container = document.getElementById('zoneSelector');
       if (!container) return;
       try {
-        const { Zones } = await import('../api.js');
+        const { Zones } = await import('../js/api.js');
         const city  = document.getElementById('riderCity')?.value || OS.currentUser?.city || 'ibadan';
         const data  = await Zones.getAll(city);
         const zones = data.zones || [];

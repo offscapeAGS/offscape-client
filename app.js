@@ -11,8 +11,15 @@ window.OS = {
     Router.go('/');
   },
   enterDashboard(role) {
-    Router.go(`/${role}`);
-  }
+  const roleRoutes = {
+    customer: '/customer',
+    merchant: '/merchant',
+    pickman: '/rider',
+    admin: '/admin',
+    support: '/support'
+  };
+  Router.go(roleRoutes[role] || '/signin');
+}
 };
 
 window.showToast = function(msg, type = 'success') {
@@ -45,7 +52,7 @@ document.addEventListener('click', e => {
     e.preventDefault();
     const page = el.dataset.page;
     // Landing pages handled by switchPage, auth/dash by Router
-    const routerPages = ['signin','signup','verify-pending','kyc-pending','dashboard'];
+    const routerPages = ['signin','signup','verify-pending','kyc-pending']; //exclude "dashboard"
     if(routerPages.some(r => page.startsWith(r))){
       Router.go('/' + page);
     } else {
@@ -65,11 +72,15 @@ closeBtn?.addEventListener('click', closeDrawer);
 overlay?.addEventListener('click', closeDrawer);
 
 
+// login persistency applied....
+async function startApp() {
+  Auth.init();
+  await Auth.restoreSession();
 
-const isLoggedInPersistent = Auth.restoreSession();
-//console.log('Session restored:', isLoggedInPersistent ? '✓ User authenticated' : '✗ No session');
+  window.Router = Router;
+  Router.init();
+  const startPath = window.location.pathname === '/' ? '/home' : window.location.pathname;
+  Router.go(startPath, false);
+}
 
-window.Router = Router;
-Router.init();                                    // ← FIRST
-const startPath = window.location.pathname === '/' ? '/home' : window.location.pathname;
-Router.go(startPath, false);                      // ← SECOND
+startApp();
