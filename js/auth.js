@@ -1,18 +1,34 @@
 import { supabase } from '../lib/supabase.js';
 import { Router } from "../js/router.js";
 
+let _authInitialized = false;
+
 export const Auth = {
   init() {
+   if (_authInitialized) {
+    console.log('Auth.init() blocked — already initialized');
+    return;
+  }
+  _authInitialized = true;
+
+  
+    let lastRoutedUserId = null;   // ← moved here, OUTSIDE the callback
+
+  console.log('Auth.init() running for the first time');
+
     supabase.auth.onAuthStateChange((event, session) => {
+    console.log('AUTH EVENT FIRED:', event, session?.user?.id);
+
       if (session) {
         if (window.OS) {
           OS.token = session.access_token;
           OS.currentUser = session.user;
-          
+                 
           // Check role and route cleanly on initial app mount/login
-          if (event === 'SIGNED_IN') {
-             this.routeToDashboardByRole(session.user.id).then(path => Router.go(path));
-          }
+          if (event === 'SIGNED_IN' && lastRoutedUserId !== session.user.id) {
+          lastRoutedUserId = session.user.id;
+          this.routeToDashboardByRole(session.user.id).then(path => Router.go(path));
+        }
         }
       } else {
         if (window.OS) {

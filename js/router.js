@@ -4,6 +4,8 @@ import { Auth } from "../js/auth.js";
 import { supabase } from '../lib/supabase.js'; 
 
 export const Router = { 
+
+  // These are the object properties of the Router object defined as an objects of functions 
   routes: { 
     '/home': () => null, 
     '/signin': () => SignInView, 
@@ -20,7 +22,39 @@ export const Router = {
     '/not-found': () => import('../views/notFound.js').then(m => m.NotFoundView), 
   }, 
 
-  go(path, push = true) { 
+// 1: The function that pushes the exact path of where user wants to navigate from the current path, { currentpath - targetpath this is the function responsible for it}
+go(path, push = true) { 
+  // The function go takes the two parameters path and push (which is boolean value default to true)
+  /*
+   The targetPath variable is defined to take the path parameter to navigate by the user, split it into array using the concatenating sign ? so it check exactly where the ? this is in the path and split from theire so the return two strings of array to now seletc the target path [0] this is use to pick the first index 
+   example:
+   path = https://cabinetpffscape.com/support?q=user23488901&&hai34s0013no=1;
+   path.split("?") = [" https://cabinetpffscape.com/support", "q=user23488901&&hai34s0013no=1"];
+   path.split("?")[0] = " https://cabinetpffscape.com/support";
+
+   The currentPath, this signify the cuurent path with the path of the user currently so we get the location of the user path name through predefined global function window.location.pathname;
+
+   so next the if else statement 
+   if(targetPath === currentPath && !push) {
+    console.log(`Blocked duplicate routing loop to: ${targetPath}`);
+    return
+   }
+
+  so if the target path where the user is going to is the same as the currentpath and the push value is not true which is first, you know by the default the push value is boolean true so my question how do we know the oush is false, so console log the blocing path to target path thate means if user is click on the same route from the same route nothing should happen execpt a log in the console and return sop runing any other function or anything below
+
+
+but if 
+
+if push is true as it of it default state subscioncious javacsript already know after the firt if the second if will run if the condition is not meant just as an else, so the push value is tur eby default and still valid up til now if the first condition is not met, so if the push value is true  then call a function history predefiend javascript object responsible for calling a implicit function pushstate which takes in empty object, a string and a exact path of the user naviagaing to.
+
+Lastly the this.render call is called on path isnside of the go function declaration which makes it that whenever go function is called it implicitly called the path that user enters in the go fucntion so the this keyword reference the function exactly in the go function so the call site of the this keyword determines it only useful for the go function 
+
+so i now see from the approach while is this veriable target pat and current path neccessary is it because to check if user on the same ppath requesting the same path to naviaget there because i don't know yet 
+
+
+and i will like to know why  this approach is been taken
+
+  */
   // Get the string version of the clean path
   const targetPath = path.split('?')[0];
   const currentPath = window.location.pathname;
@@ -36,14 +70,16 @@ export const Router = {
 },
 
 
-  init() { 
+// 2: The function that initiate the router object to start locating file pathname to navigate to
+init() { 
     window.addEventListener('popstate', () => { 
       this._render(window.location.pathname); 
     }); 
   }, 
 
+  // 3: The third render functon that server each file path the user navigate to
   async _render(path) { 
-    // FIXED: Added [0] to extract the string out of the split array
+    // Added [0] to extract the string out of the split array
     const cleanPath = path.split('?')[0]; 
     console.log('Attempting to route to:', cleanPath); 
 
@@ -98,12 +134,16 @@ export const Router = {
     } 
 
     // KYC Pending Route Verification Guard
-    if (cleanPath === '/kyc-pending') { 
-      if (!window.OS?.currentUser) { 
-        this.go('/signin'); 
-        return; 
-      } 
-      if (window.OS.currentUser.role !== 'pickman') { 
+  if (cleanPath === '/kyc-pending') { 
+    console.log('KYC GUARD CHECK — role:', window.OS?.currentUser?.role, 'user:', window.OS?.currentUser);
+
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('role')
+        .eq('id', window.OS.currentUser.id)
+        .single();
+
+      if (!profile || profile.role !== 'pickman') { 
         const correctPath = await Auth.routeToDashboardByRole(window.OS.currentUser.id); 
         this.go(correctPath); 
         return; 
@@ -162,4 +202,5 @@ export const Router = {
       } 
     } 
   } 
+
 };
